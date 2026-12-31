@@ -223,6 +223,12 @@ pub struct GdisksApp {
     plain_disc_texture: Option<TextureHandle>,
     bg_y2k_texture: Option<TextureHandle>,
     disc_cache: DiscTextureCache,
+
+    // Optional automated screenshot capture sequence (`--capture-screenshots <dir>`)
+    capture_dir: Option<PathBuf>,
+    capture_step: usize,
+    capture_wait_frames: u32,
+    capture_requested: bool,
 }
 
 const EMU_FAMILIES: [&str; 5] = [
@@ -328,6 +334,10 @@ impl GdisksApp {
             plain_disc_texture,
             bg_y2k_texture,
             disc_cache: DiscTextureCache::new(disc_base_png),
+            capture_dir: None,
+            capture_step: 0,
+            capture_wait_frames: 0,
+            capture_requested: false,
         };
 
         if app.games.is_empty() {
@@ -336,6 +346,81 @@ impl GdisksApp {
             app.trigger_auto_fetch_covers(true);
         }
         app
+    }
+
+    pub fn enable_screenshot_capture(&mut self, dir: PathBuf) {
+        let _ = std::fs::create_dir_all(&dir);
+        self.audio.set_suspended(true);
+        self.capture_dir = Some(dir);
+        self.capture_step = 0;
+        self.capture_wait_frames = 18;
+        self.capture_requested = false;
+        self.screen = Screen::Home;
+        self.transition_start = None;
+    }
+
+    fn tick_screenshot_capture(&mut self, ctx: &egui::Context) {
+        let Some(dir) = self.capture_dir.clone() else {
+            return;
+        };
+        let steps: &[(&str, Screen)] = &[
+            ("home.png", Screen::Home),
+            ("library.png", Screen::Library),
+            ("emulators.png", Screen::Emulators),
+            ("settings.png", Screen::Settings),
+        ];
+
+        // Check if screenshot arrived this frame
+        let arrived = ctx.input(|i| {
+            i.raw.events.iter().find_map(|ev| match ev {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        });
+
+        if let Some(img) = arrived {
+            if let Some((fname, _)) = steps.get(self.capture_step) {
+                let out = dir.join(fname);
+                let [w, h] = img.size;
+                let mut rgba = Vec::with_capacity(w * h * 4);
+                for px in &img.pixels {
+                    rgba.extend_from_slice(&px.to_srgba_unmultiplied());
+                }
+                let _ = image::save_buffer(
+                    &out,
+                    &rgba,
+                    w as u32,
+                    h as u32,
+                    image::ColorType::Rgba8,
+                );
+            }
+            self.capture_requested = false;
+            self.capture_step += 1;
+            if let Some((_, next_screen)) = steps.get(self.capture_step) {
+                self.screen = *next_screen;
+                self.transition_start = None;
+                self.settings_sub = SettingsSub::Root;
+                if *next_screen == Screen::Library && self.games.len() > 2 {
+                    self.selected_game_idx = 1;
+                    self.library_arc_scroll = 1.0;
+                }
+                self.capture_wait_frames = 18;
+            } else {
+                self.capture_dir = None;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            return;
+        }
+
+        if self.capture_requested {
+            return;
+        }
+        if self.capture_wait_frames > 0 {
+            self.capture_wait_frames -= 1;
+            return;
+        }
+        self.capture_requested = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
     }
 
     fn navigate_to(&mut self, target: Screen, play_forward: bool) {
@@ -3200,10 +3285,12 @@ impl eframe::App for GdisksApp {
                 vp.focused == Some(false),
             )
         });
-        let should_mute = self.running.has_any_running()
+        let should_mute = self.capture_dir.is_some()
+            || self.running.has_any_running()
             || is_minimized
             || (self.settings.mute_when_unfocused && is_unfocused);
         self.audio.set_suspended(should_mute);
+        self.tick_screenshot_capture(ctx);
 
         self.handle_navigation_inputs(ctx);
 

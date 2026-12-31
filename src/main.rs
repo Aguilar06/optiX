@@ -28,6 +28,12 @@ fn load_window_icon() -> Option<Arc<egui::IconData>> {
 }
 
 fn main() -> eframe::Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    let capture_dir = args
+        .windows(2)
+        .find(|w| w[0] == "--capture-screenshots")
+        .map(|w| std::path::PathBuf::from(&w[1]));
+
     let saved_settings = db::Database::open_default()
         .map(|d| d.load_settings())
         .unwrap_or_default();
@@ -37,8 +43,11 @@ fn main() -> eframe::Result<()> {
         .with_inner_size([1320.0, 820.0])
         .with_min_inner_size([980.0, 640.0])
         .with_app_id("optix")
-        .with_fullscreen(saved_settings.fullscreen)
-        .with_decorations(!saved_settings.fullscreen && !saved_settings.borderless_window);
+        .with_fullscreen(capture_dir.is_none() && saved_settings.fullscreen)
+        .with_decorations(
+            capture_dir.is_some()
+                || (!saved_settings.fullscreen && !saved_settings.borderless_window),
+        );
 
     if let Some(icon) = load_window_icon() {
         viewport = viewport.with_icon(icon);
@@ -52,13 +61,12 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "OptiX",
         options,
-        Box::new(|cc| {
-            Ok(Box::new(ui::GdisksApp::new(
-                cc,
-                RIZE_ORB_PNG,
-                DISC_BASE_PNG,
-                BG_Y2K_RIZE_JPG,
-            )))
+        Box::new(move |cc| {
+            let mut app = ui::GdisksApp::new(cc, RIZE_ORB_PNG, DISC_BASE_PNG, BG_Y2K_RIZE_JPG);
+            if let Some(dir) = capture_dir {
+                app.enable_screenshot_capture(dir);
+            }
+            Ok(Box::new(app))
         }),
     )
 }
