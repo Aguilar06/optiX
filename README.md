@@ -44,8 +44,8 @@ Reúne en un solo lugar tus juegos de **Steam**, **Lutris**, **emuladores** y ju
 Requisitos: `rust`, `sqlite`, `alsa-lib`, `libudev`, `kdialog` (o `zenity`) y `python-pillow` (para el instalador de íconos).
 
 ```bash
-git clone https://github.com/Aguilar06/Gdisks.git
-cd Gdisks
+git clone https://github.com/Aguilar06/optiX.git
+cd optiX
 chmod +x install_desktop.sh
 ./install_desktop.sh
 ```
