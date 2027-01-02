@@ -15,10 +15,10 @@ use crate::models::{CoverCandidate, EmulatorProfile, Game, ImportReport, Setting
 use crate::ui::discs::{draw_spinning_disc, DiscTextureCache};
 use crate::ui::orb::{draw_rize_xbox_orb, draw_xbox_home_blades};
 use crate::ui::theme::{
-    apply_xbox_purple_theme, format_playtime, source_badge_color, CRIMSON_RIZE, GLASS_BORDER,
-    GLASS_BORDER_DIM, GLASS_DARK, GLASS_PANEL, OK_GLOW, PURPLE_CORE,
-    PURPLE_ELECTRIC, PURPLE_LIGHT, SELECT_BAR_FILL, SELECT_BAR_GLOSS, SELECT_BAR_RIM, SELECT_TEXT,
-    TEXT_BRIGHT, TEXT_MUTED, TEXT_SOFT, WARN_GLOW, WIRE_TENDRIL,
+    apply_xbox_purple_theme, format_playtime, source_badge_color, truncate_chars, CRIMSON_RIZE,
+    GLASS_BORDER, GLASS_BORDER_DIM, GLASS_DARK, OK_GLOW, OPTICAL_CYAN, PURPLE_CORE,
+    PURPLE_ELECTRIC, PURPLE_LIGHT, SELECT_BAR_FILL, SELECT_BAR_RIM, SELECT_TEXT, TEXT_BRIGHT,
+    TEXT_MUTED, TEXT_SOFT, WARN_GLOW, WIRE_TENDRIL,
 };
 use crate::ui::wireframe::{draw_xbox_wireframe_bg, BgCamera};
 use crate::ui::xbox_panels::{
@@ -1096,9 +1096,7 @@ impl GdisksApp {
     // ═══════════════════════════════════════════════════════════════════════
 
     fn draw_home_screen(&mut self, ui: &mut Ui, viewport: Rect, time: f64) {
-        let orb_r = (viewport.height() * 0.30).clamp(132.0, 215.0);
-        // Anchor left Rize cleanly at bottom-left/left-center so she mirrors the right-side Y2K Rize wallpaper
-        // naturally with zero circle behind her, leaving the central dark space for the 4 curved Xbox blades!
+        let orb_r = (viewport.height() * 0.29).clamp(130.0, 212.0);
         let orb_center = Pos2::new(
             viewport.left() + viewport.width() * 0.19,
             viewport.center().y + viewport.height() * 0.04,
@@ -1113,9 +1111,17 @@ impl GdisksApp {
             self.settings.rize_glitch_intensity,
         );
 
-        let labels = ["BIBLIOTECA", "EMULADORES", "FUENTES", "AJUSTES"];
+        let disc_meta = format!("{:02} DISCS", self.games.len());
+        let emu_ok = self.emulators.iter().filter(|e| e.installed).count();
+        let emu_meta = format!("{} READY", emu_ok);
+        let items = [
+            ("BIBLIOTECA", disc_meta.as_str()),
+            ("EMULADORES", emu_meta.as_str()),
+            ("FUENTES", "SYNC // +"),
+            ("AJUSTES", "BIOS"),
+        ];
         let (clicked, hovered) =
-            draw_xbox_home_blades(ui, orb_center, orb_r, &labels, self.home_blade_idx, time);
+            draw_xbox_home_blades(ui, orb_center, orb_r, &items, self.home_blade_idx, time);
 
         if hovered != self.last_hovered_blade {
             if let Some(h) = hovered {
@@ -1174,156 +1180,159 @@ impl GdisksApp {
         }
         let selected_game = games.get(self.selected_game_idx).cloned();
 
-        // 1. TOP CHAMFERED HEADER PLAQUE ("TOTAL: X DISCOS // GDISKS HARD DISK" — exact match to 00:25!)
-        let hdr_w = (viewport.width() * 0.56).clamp(440.0, 660.0);
-        let hdr_rect = Rect::from_min_size(
-            Pos2::new(viewport.center().x - hdr_w * 0.42, viewport.top() + 26.0),
-            Vec2::new(hdr_w, 72.0),
+        // 1. LEFT OPTICAL READOUT DECK (Y2K MiniDisc / Hardware Deck — houses telemetry, controls & filters!)
+        let deck_w = (viewport.width() * 0.30).clamp(290.0, 380.0);
+        let deck_rect = Rect::from_min_max(
+            Pos2::new(viewport.left() + 36.0, viewport.top() + 72.0),
+            Pos2::new(viewport.left() + 36.0 + deck_w, viewport.bottom() - 82.0),
         );
-        painter.add(Shape::convex_polygon(
-            chamfer_poly(hdr_rect, 24.0, 24.0, 10.0, 10.0),
-            GLASS_PANEL,
-            Stroke::new(1.8_f32, GLASS_BORDER),
-        ));
-        painter.text(
-            Pos2::new(hdr_rect.center().x, hdr_rect.top() + 18.0),
-            Align2::CENTER_CENTER,
-            format!(
-                "TOTAL: {} DISCOS   •   FILTRO: {}",
-                games.len(),
-                self.filter.label()
-            ),
-            FontId::monospace(12.0),
-            TEXT_SOFT,
-        );
-        painter.text(
-            Pos2::new(hdr_rect.center().x, hdr_rect.top() + 46.0),
-            Align2::CENTER_CENTER,
-            "OPTIX  HARD  DISK",
-            FontId::monospace(21.0),
-            PURPLE_LIGHT,
-        );
-        // Decorative Xbox circuit wire dangling below left edge of header plaque (exact detail from 00:25!)
-        painter.add(Shape::line(
-            vec![
-                Pos2::new(hdr_rect.left() + 36.0, hdr_rect.bottom()),
-                Pos2::new(hdr_rect.left() + 14.0, hdr_rect.bottom() + 24.0),
-                Pos2::new(hdr_rect.left() + 14.0, hdr_rect.bottom() + 58.0),
-            ],
-            Stroke::new(1.4_f32, WIRE_TENDRIL),
-        ));
+        let deck_meta = format!("{:02} / {}", games.len(), self.filter.label());
+        draw_xbox_panel(&painter, deck_rect, Some("OPTIX DRIVE DECK"), Some(&deck_meta));
 
-        // 2. LEFT FLOATING CIRCUIT-WIRED INFO CALLOUT BOX (exact match to 00:25–00:57!)
-        let left_w = (viewport.width() * 0.27).clamp(240.0, 340.0);
-        let info_rect = Rect::from_min_size(
-            Pos2::new(viewport.left() + 38.0, viewport.center().y - 125.0),
-            Vec2::new(left_w, 265.0),
-        );
-        draw_xbox_panel(&painter, info_rect, None, None);
-
-        // Organic wire connecting Info Box to the active Disc Orb on the right (exact 00:35 circuit feel!)
-        let active_disc_anchor = Pos2::new(info_rect.right() + 72.0, viewport.center().y - 60.0);
-        painter.add(Shape::line(
-            vec![
-                Pos2::new(info_rect.right(), info_rect.top() + 48.0),
-                Pos2::new(info_rect.right() + 28.0, info_rect.top() + 48.0),
-                active_disc_anchor,
-            ],
-            Stroke::new(1.5_f32, WIRE_TENDRIL),
-        ));
-
-        // Inside the Left Info Box: Selected Game Metadata + Filter Chips + Search
         let mut launch_now: Option<Game> = None;
         let mut open_detail: Option<Game> = None;
         let mut toggle_fav_id: Option<String> = None;
 
-        ui.scope_builder(egui::UiBuilder::new().max_rect(info_rect.shrink(16.0)), |ui| {
-            if let Some(g) = &selected_game {
-                ui.label(
-                    RichText::new(&g.name)
-                        .font(FontId::proportional(17.5))
-                        .color(Color32::WHITE),
+        ui.scope_builder(
+            egui::UiBuilder::new().max_rect(
+                Rect::from_min_max(
+                    Pos2::new(deck_rect.left() + 18.0, deck_rect.top() + 48.0),
+                    Pos2::new(deck_rect.right() - 18.0, deck_rect.bottom() - 18.0),
+                ),
+            ),
+            |ui| {
+                // Search & compact filter strip at top of deck
+                ui.add(
+                    TextEdit::singleline(&mut self.search_query)
+                        .hint_text("BUSCAR DISCO...")
+                        .desired_width(ui.available_width()),
                 );
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(format!(
-                        "{}  •  {}",
-                        g.source.to_uppercase(),
-                        g.platform
-                    ))
-                    .font(FontId::monospace(11.5))
-                    .color(source_badge_color(&g.source)),
-                );
-                ui.label(
-                    RichText::new(format!(
-                        "{} sesiones\n{} jugados",
-                        g.play_count,
-                        format_playtime(g.play_time_sec)
-                    ))
-                    .font(FontId::monospace(12.0))
-                    .color(TEXT_SOFT),
-                );
-            } else {
-                ui.label(
-                    RichText::new("SIN DISCOS")
-                        .font(FontId::monospace(15.0))
-                        .color(PURPLE_LIGHT),
-                );
-                ui.label(
-                    RichText::new("Sincroniza Steam/Lutris o añade ROMs y juegos desde FUENTES.")
-                        .color(TEXT_MUTED),
-                );
-            }
-
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(6.0);
-
-            // Compact inline search + filter selector right inside the Xbox info panel
-            ui.add(
-                TextEdit::singleline(&mut self.search_query)
-                    .hint_text("Buscar disco...")
-                    .desired_width(ui.available_width()),
-            );
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                for f in LibraryFilter::ALL {
-                    let act = self.filter == f;
-                    let btn = egui::Button::new(
-                        RichText::new(f.label())
-                            .font(FontId::monospace(10.0))
-                            .color(if act { SELECT_TEXT } else { TEXT_SOFT }),
-                    )
-                    .fill(if act {
-                        SELECT_BAR_FILL
-                    } else {
-                        Color32::from_rgba_unmultiplied(32, 10, 62, 180)
-                    });
-                    if ui.add(btn).clicked() {
-                        self.filter = f;
-                        self.selected_game_idx = 0;
-                        self.audio.play_hover();
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    for f in LibraryFilter::ALL {
+                        let act = self.filter == f;
+                        let btn = egui::Button::new(
+                            RichText::new(f.label())
+                                .font(FontId::monospace(9.5))
+                                .color(if act { SELECT_TEXT } else { TEXT_SOFT }),
+                        )
+                        .fill(if act {
+                            SELECT_BAR_FILL
+                        } else {
+                            Color32::from_rgba_unmultiplied(24, 9, 48, 195)
+                        });
+                        if ui.add(btn).clicked() {
+                            self.filter = f;
+                            self.selected_game_idx = 0;
+                            self.audio.play_hover();
+                        }
                     }
-                }
-            });
-        });
+                });
 
-        // 3. RIGHT-SIDE CURVED ORIGINAL-XBOX ARC WHEEL OF GIANT SPINNING OPTICAL GDISKS!
-        let list_left = info_rect.right() + 26.0;
+                ui.add_space(14.0);
+                ui.separator();
+                ui.add_space(12.0);
+
+                if let Some(g) = &selected_game {
+                    let is_running_now = self.running.is_game_busy(&g.id);
+                    let rpm = if is_running_now { "4800 RPM // LOCKED" } else { "540 RPM // READY" };
+                    ui.label(
+                        RichText::new(format!(
+                            "TRK {:02}/{:02}  •  {}",
+                            self.selected_game_idx + 1,
+                            games.len(),
+                            rpm
+                        ))
+                        .font(FontId::monospace(10.0))
+                        .color(if is_running_now { OK_GLOW } else { OPTICAL_CYAN }),
+                    );
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(&g.name)
+                            .font(FontId::proportional(22.0))
+                            .color(Color32::WHITE),
+                    );
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(format!(
+                            "{}  //  {}",
+                            g.source.to_uppercase(),
+                            g.platform.to_uppercase()
+                        ))
+                        .font(FontId::monospace(11.5))
+                        .color(source_badge_color(&g.source)),
+                    );
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new(format!(
+                            "SESIONES: {}\nTIEMPO:   {}",
+                            g.play_count,
+                            format_playtime(g.play_time_sec)
+                        ))
+                        .font(FontId::monospace(11.5))
+                        .color(TEXT_SOFT),
+                    );
+                    if !g.notes.trim().is_empty() {
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(truncate_chars(&g.notes, 90)).color(TEXT_MUTED));
+                    }
+
+                    ui.add_space(18.0);
+                    let bw = ui.available_width();
+                    let (r_play, _) = ui.allocate_exact_size(Vec2::new(bw, 38.0), Sense::hover());
+                    let play_lbl = if is_running_now {
+                        "● EN EJECUCIÓN"
+                    } else {
+                        "▶ INSERTAR Y JUGAR"
+                    };
+                    if draw_xbox_button(ui, r_play, "deck_play_btn", play_lbl, true).clicked() {
+                        launch_now = Some(g.clone());
+                    }
+
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        let half = (bw - 8.0) * 0.5;
+                        let (r_fav, _) = ui.allocate_exact_size(Vec2::new(half, 32.0), Sense::hover());
+                        let fav_lbl = if g.favorite { "★ FAVORITO" } else { "☆ FAVORITO" };
+                        if draw_xbox_button(ui, r_fav, "deck_fav_btn", fav_lbl, false).clicked() {
+                            toggle_fav_id = Some(g.id.clone());
+                        }
+                        let (r_det, _) = ui.allocate_exact_size(Vec2::new(half, 32.0), Sense::hover());
+                        if draw_xbox_button(ui, r_det, "deck_det_btn", "⚙ DETALLES", false).clicked()
+                        {
+                            open_detail = Some(g.clone());
+                        }
+                    });
+                } else {
+                    ui.label(
+                        RichText::new("BANDEJA VACÍA")
+                            .font(FontId::monospace(15.0))
+                            .color(PURPLE_LIGHT),
+                    );
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("Sincroniza Steam, Lutris o añade ROMs desde FUENTES / EMULADORES.")
+                            .color(TEXT_MUTED),
+                    );
+                }
+            },
+        );
+
+        // 2. RIGHT-SIDE CURVED OPTICAL SPINDLE ARC (NO chunky full-width bars blocking Rize!)
+        let list_left = deck_rect.right() + 26.0;
         let list_rect = Rect::from_min_max(
-            Pos2::new(list_left, hdr_rect.bottom() + 18.0),
-            Pos2::new(viewport.right() - 36.0, viewport.bottom() - 78.0),
+            Pos2::new(list_left, viewport.top() + 68.0),
+            Pos2::new(viewport.right() - 42.0, viewport.bottom() - 78.0),
         );
 
         if games.is_empty() {
             draw_xbox_panel(&painter, list_rect, Some("DISCO VACÍO"), None);
-            let btn_rect = Rect::from_center_size(list_rect.center(), Vec2::new(230.0, 40.0));
-            if draw_xbox_button(ui, btn_rect, "empty_sync_btn", "⟳ SINCRONIZAR FUENTES", true).clicked()
+            let btn_rect = Rect::from_center_size(list_rect.center(), Vec2::new(230.0, 38.0));
+            if draw_xbox_button(ui, btn_rect, "empty_sync_btn", "SINCRONIZAR FUENTES", true).clicked()
             {
                 self.trigger_sync_all();
             }
         } else {
-            // Smooth mouse wheel scrolling along the curved Xbox disc arc!
             if matches!(self.modal, ActiveModal::None) {
                 let scroll_y = ctx.input(|i| i.smooth_scroll_delta.y);
                 if scroll_y.abs() > 0.1 {
@@ -1347,7 +1356,6 @@ impl GdisksApp {
                 }
             }
 
-            // Smooth spring glide along the curved arc
             let target_scroll = self.selected_game_idx as f32;
             self.library_arc_scroll += (target_scroll - self.library_arc_scroll) * 0.18;
             if (target_scroll - self.library_arc_scroll).abs() < 0.002 {
@@ -1355,28 +1363,37 @@ impl GdisksApp {
             }
 
             let arc_cy = list_rect.center().y;
-            let arc_ry = (list_rect.height() * 0.50).clamp(210.0, 340.0);
-            let apex_x = list_rect.left() + 106.0;
-            let curve_bulge = (list_rect.width() * 0.24).clamp(110.0, 195.0);
+            let arc_ry = (list_rect.height() * 0.48).clamp(215.0, 345.0);
+            let apex_x = list_rect.left() + 122.0;
+            let curve_bulge = (list_rect.width() * 0.25).clamp(115.0, 195.0);
 
-            // Draw glowing curved Original-Xbox orbital track rail (`(` sweeping gracefully!)
+            // Precision optical laser pickup beam connecting the Left Drive Deck directly to the focused disc!
+            let laser_start = Pos2::new(deck_rect.right() + 2.0, arc_cy);
+            let laser_end = Pos2::new(apex_x - 106.0, arc_cy);
+            ui.painter().line_segment(
+                [laser_start, laser_end],
+                Stroke::new(3.0_f32, Color32::from_rgba_unmultiplied(CRIMSON_RIZE.r(), 42, 118, 65)),
+            );
+            ui.painter().line_segment([laser_start, laser_end], Stroke::new(1.2_f32, CRIMSON_RIZE));
+            ui.painter().circle_filled(laser_start, 3.0, CRIMSON_RIZE);
+
+            // Calibrated glowing curved orbital rail with subtle degree tick marks
             let mut rail_pts = Vec::with_capacity(42);
             for s in 0..=40 {
                 let a = -1.25 + (s as f32 / 40.0) * 2.50;
                 let rx = apex_x + (1.0 - a.cos()) * curve_bulge;
                 let ry = arc_cy + a.sin() * arc_ry;
                 rail_pts.push(Pos2::new(rx, ry));
+                if s % 4 == 0 {
+                    ui.painter().line_segment(
+                        [Pos2::new(rx - 8.0, ry), Pos2::new(rx + 8.0, ry)],
+                        Stroke::new(0.9_f32, GLASS_BORDER_DIM),
+                    );
+                }
             }
-            ui.painter().add(Shape::line(
-                rail_pts.clone(),
-                Stroke::new(5.5_f32, Color32::from_rgba_unmultiplied(156, 68, 245, 42)),
-            ));
-            ui.painter().add(Shape::line(
-                rail_pts,
-                Stroke::new(1.5_f32, WIRE_TENDRIL),
-            ));
+            ui.painter().add(Shape::line(rail_pts, Stroke::new(1.2_f32, WIRE_TENDRIL)));
 
-            // Collect visible discs around current scroll position and depth-sort (far first, active center last!)
+            // Depth-sorted visible discs along the curve (far first, giant focused disc on top!)
             let center_i = self.library_arc_scroll.round() as isize;
             let mut visible: Vec<(usize, f32)> = Vec::new();
             for offset in -3isize..=3isize {
@@ -1389,193 +1406,122 @@ impl GdisksApp {
                     }
                 }
             }
-            visible.sort_by(|a, b| b.1.abs().partial_cmp(&a.1.abs()).unwrap_or(std::cmp::Ordering::Equal));
+            visible.sort_by(|a, b| {
+                b.1.abs()
+                    .partial_cmp(&a.1.abs())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
 
-            // Draw curved connector filaments between consecutive visible discs
-            for idx in 0..games.len().saturating_sub(1) {
-                let d0 = idx as f32 - self.library_arc_scroll;
-                let d1 = (idx + 1) as f32 - self.library_arc_scroll;
-                if d0.abs() <= 2.4 && d1.abs() <= 2.4 {
-                    let a0 = d0 * 0.46;
-                    let a1 = d1 * 0.46;
-                    let p0 = Pos2::new(apex_x + (1.0 - a0.cos()) * curve_bulge, arc_cy + a0.sin() * arc_ry);
-                    let p1 = Pos2::new(apex_x + (1.0 - a1.cos()) * curve_bulge, arc_cy + a1.sin() * arc_ry);
-                    ui.painter().line_segment(
-                        [p0, p1],
-                        Stroke::new(1.8_f32, Color32::from_rgba_unmultiplied(198, 122, 255, 115)),
-                    );
-                }
-            }
-
-            // Paint each game along the sweeping curved Original Xbox arc!
             for (idx, delta) in visible {
                 let game = &games[idx];
                 let abs_d = delta.abs();
                 let is_sel = idx == self.selected_game_idx;
-                let focus_t = (1.0 - abs_d).clamp(0.0, 1.0); // 1.0 at apex, 0.0 at neighbors
+                let focus_t = (1.0 - abs_d).clamp(0.0, 1.0);
 
-                let angle = delta * 0.46;
+                let angle = delta * 0.45;
                 let disc_x = apex_x + (1.0 - angle.cos()) * curve_bulge;
                 let disc_y = arc_cy + angle.sin() * arc_ry;
                 let disc_center = Pos2::new(disc_x, disc_y);
 
-                // Giant spinning Gdisk at center apex (188px diameter!), tapering smoothly along the curve!
-                let disc_r = 94.0 * (1.0 - abs_d * 0.24).clamp(0.42, 1.0);
+                // Huge 210px spinning optical Gdisk at the apex, tapering gracefully along the curve!
+                let disc_r = 105.0 * (1.0 - abs_d * 0.25).clamp(0.42, 1.0);
                 let depth_alpha = (1.0 - abs_d * 0.28).clamp(0.24, 1.0);
 
-                // Beveled Xbox container bar attached to the right of the curved disc
-                let bar_h = 152.0 * focus_t + 68.0 * (1.0 - focus_t);
-                let bar_left = disc_x + disc_r * 0.56;
-                let bar_right = (list_rect.right() - abs_d * 18.0).max(bar_left + 210.0);
-                let bar_rect = Rect::from_min_max(
-                    Pos2::new(bar_left, disc_y - bar_h * 0.5),
-                    Pos2::new(bar_right, disc_y + bar_h * 0.5),
+                // Compact, sleek Y2K smoked-glass floating title tag beside each disc (leaves Rize cleanly visible!)
+                let tag_w = if is_sel { 270.0 } else { 215.0 };
+                let tag_h = if is_sel { 58.0 } else { 42.0 };
+                let tag_left = disc_x + disc_r + 14.0;
+                let tag_rect = Rect::from_min_size(
+                    Pos2::new(tag_left, disc_y - tag_h * 0.5),
+                    Vec2::new(tag_w, tag_h),
                 );
                 let hit_rect = Rect::from_min_max(
-                    Pos2::new(disc_x - disc_r, bar_rect.top().min(disc_y - disc_r)),
-                    Pos2::new(bar_rect.right(), bar_rect.bottom().max(disc_y + disc_r)),
+                    Pos2::new(disc_x - disc_r, (disc_y - disc_r).min(tag_rect.top())),
+                    Pos2::new(tag_rect.right(), (disc_y + disc_r).max(tag_rect.bottom())),
                 );
-                let row_resp = ui.interact(hit_rect, ui.id().with(("curved_disc_slot", &game.id)), Sense::click());
+                let row_resp = ui.interact(
+                    hit_rect,
+                    ui.id().with(("curved_optix_disc", &game.id)),
+                    Sense::click(),
+                );
                 let hov = row_resp.hovered();
 
-                let bar_poly = chamfer_poly(bar_rect, 4.0, 20.0, 18.0, 4.0);
+                // Thin pointer line from disc edge to compact floating tag
+                ui.painter().line_segment(
+                    [Pos2::new(disc_x + disc_r + 2.0, disc_y), Pos2::new(tag_left, disc_y)],
+                    Stroke::new(
+                        if is_sel { 1.4_f32 } else { 0.9_f32 },
+                        if is_sel { CRIMSON_RIZE } else { GLASS_BORDER_DIM },
+                    ),
+                );
+
+                let tag_poly = chamfer_poly(tag_rect, 4.0, 12.0, 4.0, 4.0);
                 if is_sel && focus_t > 0.45 {
                     ui.painter().add(Shape::convex_polygon(
-                        bar_poly,
-                        Color32::from_rgba_unmultiplied(44, 14, 88, 224),
-                        Stroke::new(1.8_f32, GLASS_BORDER),
-                    ));
-                    // Blazing top title strip
-                    let title_bar = Rect::from_min_max(
-                        Pos2::new(bar_rect.left(), bar_rect.top()),
-                        Pos2::new(bar_rect.right() - 6.0, bar_rect.top() + 34.0),
-                    );
-                    ui.painter().add(Shape::convex_polygon(
-                        chamfer_poly(title_bar, 2.0, 14.0, 2.0, 2.0),
+                        tag_poly,
                         SELECT_BAR_FILL,
                         Stroke::new(1.4_f32, SELECT_BAR_RIM),
                     ));
                     ui.painter().rect_filled(
-                        Rect::from_min_max(
-                            title_bar.min,
-                            Pos2::new(title_bar.right() - 12.0, title_bar.top() + 15.0),
-                        ),
-                        2.0_f32,
-                        SELECT_BAR_GLOSS,
+                        Rect::from_min_size(tag_rect.min, Vec2::new(4.0, tag_h)),
+                        0.0_f32,
+                        CRIMSON_RIZE,
                     );
                     ui.painter().text(
-                        Pos2::new(title_bar.left() + 48.0, title_bar.center().y),
+                        Pos2::new(tag_rect.left() + 14.0, tag_rect.center().y - 9.0),
                         Align2::LEFT_CENTER,
-                        &game.name,
-                        FontId::monospace(16.0),
+                        truncate_chars(&game.name, 22),
+                        FontId::monospace(14.5),
                         SELECT_TEXT,
                     );
+                    ui.painter().text(
+                        Pos2::new(tag_rect.left() + 14.0, tag_rect.center().y + 11.0),
+                        Align2::LEFT_CENTER,
+                        format!("{}  //  {}", game.source.to_uppercase(), game.platform),
+                        FontId::monospace(10.0),
+                        Color32::from_rgb(66, 20, 112),
+                    );
 
-                    // Circular Xbox action medallions inside the focused curved blade
-                    let is_running_now = self.running.is_game_busy(&game.id);
-                    let orb_y = bar_rect.top() + 86.0;
-                    let start_x = bar_rect.left() + 76.0;
-                    let actions = [
-                        (
-                            if is_running_now { "●" } else { "▶" },
-                            if is_running_now { "ACTIVO" } else { "JUGAR" },
-                            if is_running_now { OK_GLOW } else { PURPLE_ELECTRIC },
-                        ),
-                        (if game.favorite { "★" } else { "☆" }, "FAV", CRIMSON_RIZE),
-                        ("⚙", "DETALLES", Color32::from_rgb(138, 198, 255)),
-                    ];
-                    for (ai, (sym, cap, col)) in actions.iter().enumerate() {
-                        let c = Pos2::new(start_x + ai as f32 * 92.0, orb_y);
-                        let hit = Rect::from_center_size(c, Vec2::splat(60.0));
-                        let aresp = ui.interact(
-                            hit,
-                            ui.id().with(("arc_orb_act", &game.id, ai)),
-                            Sense::click(),
-                        );
-                        let ahov = aresp.hovered();
-                        ui.painter().circle_filled(
-                            c,
-                            if ahov { 27.0 } else { 24.0 },
-                            Color32::from_rgba_unmultiplied(18, 6, 36, 234),
-                        );
-                        ui.painter().circle_filled(
-                            c,
-                            19.0,
-                            Color32::from_rgba_unmultiplied(
-                                col.r(),
-                                col.g(),
-                                col.b(),
-                                if ahov { 170 } else { 95 },
-                            ),
-                        );
-                        ui.painter().circle_stroke(
-                            c,
-                            if ahov { 27.0 } else { 24.0 },
+                    // Precision calibrated rotating diffraction ticks orbiting ONLY the focused disc!
+                    let outer_r = disc_r + 9.0;
+                    for tk in 0..24 {
+                        let a = time as f32 * 0.25 + (tk as f32 / 24.0) * std::f32::consts::TAU;
+                        let maj = tk % 6 == 0;
+                        ui.painter().line_segment(
+                            [
+                                Pos2::new(disc_x + a.cos() * (outer_r - 2.0), disc_y + a.sin() * (outer_r - 2.0)),
+                                Pos2::new(
+                                    disc_x + a.cos() * (outer_r + if maj { 5.0 } else { 2.0 }),
+                                    disc_y + a.sin() * (outer_r + if maj { 5.0 } else { 2.0 }),
+                                ),
+                            ],
                             Stroke::new(
-                                if ahov { 2.2_f32 } else { 1.4_f32 },
-                                if ahov { Color32::WHITE } else { *col },
+                                if maj { 1.3_f32 } else { 0.8_f32 },
+                                if maj { Color32::WHITE } else { GLASS_BORDER },
                             ),
                         );
-                        ui.painter().text(
-                            c,
-                            Align2::CENTER_CENTER,
-                            *sym,
-                            FontId::proportional(18.0),
-                            Color32::WHITE,
-                        );
-                        ui.painter().text(
-                            Pos2::new(c.x, c.y + 36.0),
-                            Align2::CENTER_CENTER,
-                            *cap,
-                            FontId::monospace(10.0),
-                            if ahov { Color32::WHITE } else { TEXT_SOFT },
-                        );
-                        if aresp.clicked() {
-                            match ai {
-                                0 => launch_now = Some(game.clone()),
-                                1 => toggle_fav_id = Some(game.id.clone()),
-                                _ => open_detail = Some(game.clone()),
-                            }
-                        }
                     }
-
-                    ui.painter().text(
-                        Pos2::new(bar_rect.right() - 22.0, orb_y - 8.0),
-                        Align2::RIGHT_CENTER,
-                        &game.platform,
-                        FontId::monospace(13.0),
-                        source_badge_color(&game.source),
-                    );
-                    ui.painter().text(
-                        Pos2::new(bar_rect.right() - 22.0, orb_y + 12.0),
-                        Align2::RIGHT_CENTER,
-                        format_playtime(game.play_time_sec),
-                        FontId::monospace(11.0),
-                        TEXT_MUTED,
-                    );
                 } else {
-                    let bg_a = ((if hov { 185.0 } else { 150.0 }) * depth_alpha) as u8;
-                    let stroke_a = ((if hov { 195.0 } else { 120.0 }) * depth_alpha) as u8;
+                    let bg_a = ((if hov { 205.0 } else { 165.0 }) * depth_alpha) as u8;
+                    let st_a = ((if hov { 200.0 } else { 115.0 }) * depth_alpha) as u8;
                     ui.painter().add(Shape::convex_polygon(
-                        bar_poly,
-                        Color32::from_rgba_unmultiplied(36, 12, 72, bg_a),
-                        Stroke::new(1.1_f32, Color32::from_rgba_unmultiplied(166, 92, 255, stroke_a)),
+                        tag_poly,
+                        Color32::from_rgba_unmultiplied(14, 5, 30, bg_a),
+                        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(166, 108, 240, st_a)),
                     ));
-                    let txt_a = (240.0 * depth_alpha) as u8;
-                    let sub_a = (185.0 * depth_alpha) as u8;
                     ui.painter().text(
-                        Pos2::new(bar_rect.left() + 40.0, bar_rect.center().y - 10.0),
+                        Pos2::new(tag_rect.left() + 12.0, tag_rect.center().y - 7.0),
                         Align2::LEFT_CENTER,
-                        &game.name,
-                        FontId::monospace(14.5),
-                        Color32::from_rgba_unmultiplied(242, 232, 255, txt_a),
+                        truncate_chars(&game.name, 20),
+                        FontId::monospace(12.5),
+                        Color32::from_rgba_unmultiplied(242, 232, 255, (235.0 * depth_alpha) as u8),
                     );
                     ui.painter().text(
-                        Pos2::new(bar_rect.left() + 40.0, bar_rect.center().y + 10.0),
+                        Pos2::new(tag_rect.left() + 12.0, tag_rect.center().y + 9.0),
                         Align2::LEFT_CENTER,
-                        format!("{}  •  {}", game.source.to_uppercase(), game.platform),
-                        FontId::monospace(10.5),
-                        Color32::from_rgba_unmultiplied(168, 136, 212, sub_a),
+                        &game.platform,
+                        FontId::monospace(9.5),
+                        Color32::from_rgba_unmultiplied(178, 146, 222, (190.0 * depth_alpha) as u8),
                     );
                 }
 
@@ -1632,7 +1578,7 @@ impl GdisksApp {
                 }
             }
 
-            // Subtle scroll position indicator at far right edge of the curved arc
+            // Crisp right-edge optical index track
             if games.len() > 1 {
                 let frac = self.library_arc_scroll / (games.len() - 1) as f32;
                 let track_top = list_rect.top() + 34.0;
@@ -1640,10 +1586,10 @@ impl GdisksApp {
                 let tx = list_rect.right() + 14.0;
                 ui.painter().line_segment(
                     [Pos2::new(tx, track_top), Pos2::new(tx, track_bot)],
-                    Stroke::new(2.0_f32, GLASS_BORDER_DIM),
+                    Stroke::new(1.5_f32, GLASS_BORDER_DIM),
                 );
                 let knob_y = track_top + frac.clamp(0.0, 1.0) * (track_bot - track_top);
-                ui.painter().circle_filled(Pos2::new(tx, knob_y), 5.0, PURPLE_LIGHT);
+                ui.painter().circle_filled(Pos2::new(tx, knob_y), 4.0, CRIMSON_RIZE);
             }
         }
 
@@ -1893,9 +1839,9 @@ impl GdisksApp {
         }
         let selected_emu = emus.get(self.selected_emu_idx).cloned();
 
-        // 1. RIGHT-SIDE GIANT FLOATING TRANSLUCENT ORB WITH SPINNING OPTICAL CD (exact match to 01:10 & 01:40!)
-        let orb_r = (viewport.height() * 0.27).clamp(142.0, 204.0);
-        let orb_center = Pos2::new(viewport.right() - orb_r - 110.0, viewport.center().y - 42.0);
+        // 1. RIGHT-SIDE PRECISION OPTICAL CD-ROM DRIVE ASSEMBLY + CLEAN NON-OVERLAPPING METADATA CARD!
+        let orb_r = (viewport.height() * 0.21).clamp(118.0, 162.0);
+        let orb_center = Pos2::new(viewport.right() - orb_r - 120.0, viewport.top() + 78.0 + orb_r);
         draw_translucent_orb_shell(&painter, orb_center, orb_r, time, PURPLE_ELECTRIC);
 
         if let Some(disc_tex) = &self.plain_disc_texture {
@@ -1903,7 +1849,7 @@ impl GdisksApp {
                 &painter,
                 disc_tex.id(),
                 orb_center,
-                orb_r * 0.82,
+                orb_r * 0.84,
                 time as f32 * 0.95,
                 true,
                 false,
@@ -1911,65 +1857,69 @@ impl GdisksApp {
             );
         }
 
-        // Overlapping bottom-right angled metadata callout box (exact "AUDIO CD / 0 Tracks" box in 01:10 & 01:40!)
+        // Clean readout card positioned BELOW the optical disc (zero overlap, zero text overflow!)
+        let card_w = (orb_r * 2.35).clamp(320.0, 420.0);
         let callout = Rect::from_min_size(
-            Pos2::new(orb_center.x - orb_r * 0.48, orb_center.y + orb_r * 0.46),
-            Vec2::new(330.0, 146.0),
+            Pos2::new(
+                (orb_center.x - card_w * 0.5).min(viewport.right() - card_w - 34.0),
+                orb_center.y + orb_r * 1.24,
+            ),
+            Vec2::new(card_w, 156.0),
         );
-        draw_xbox_panel(&painter, callout, None, None);
+        draw_xbox_panel(&painter, callout, Some("ESPECIFICACIÓN"), None);
         if let Some(e) = &selected_emu {
             painter.text(
-                Pos2::new(callout.left() + 20.0, callout.top() + 26.0),
+                Pos2::new(callout.left() + 18.0, callout.top() + 54.0),
                 Align2::LEFT_CENTER,
-                format!("{}  //  {}", e.name.to_uppercase(), e.platform.to_uppercase()),
-                FontId::monospace(13.0),
+                truncate_chars(&format!("{} // {}", e.name.to_uppercase(), e.platform.to_uppercase()), 40),
+                FontId::monospace(12.0),
                 PURPLE_LIGHT,
             );
+            let status_txt = if e.installed {
+                format!("OK: {}", truncate_chars(&e.resolved_command, 36))
+            } else {
+                format!("NO DETECTADO ({})", truncate_chars(&e.executable, 22))
+            };
             painter.text(
-                Pos2::new(callout.left() + 20.0, callout.top() + 50.0),
+                Pos2::new(callout.left() + 18.0, callout.top() + 78.0),
                 Align2::LEFT_CENTER,
-                if e.installed {
-                    format!("ESTADO: DETECTADO ({})", e.resolved_command)
-                } else {
-                    format!("CMD: {} (NO DETECTADO)", e.executable)
-                },
+                status_txt,
                 FontId::monospace(10.5),
                 if e.installed { OK_GLOW } else { WARN_GLOW },
             );
             painter.text(
-                Pos2::new(callout.left() + 20.0, callout.top() + 74.0),
+                Pos2::new(callout.left() + 18.0, callout.top() + 102.0),
                 Align2::LEFT_CENTER,
                 format!("CARPETAS ROMS: {}", e.rom_dirs.len()),
-                FontId::monospace(11.0),
+                FontId::monospace(10.5),
                 TEXT_BRIGHT,
             );
             let dirs_preview = if e.rom_dirs.is_empty() {
-                "Pulsa [+ CARPETA] para asignar tus ROMs".to_string()
+                "Auto-detecta rutas o pulsa [+ CARPETA]".to_string()
             } else {
-                e.rom_dirs[0].chars().take(38).collect()
+                truncate_chars(&e.rom_dirs[0], 42)
             };
             painter.text(
-                Pos2::new(callout.left() + 20.0, callout.top() + 96.0),
+                Pos2::new(callout.left() + 18.0, callout.top() + 122.0),
                 Align2::LEFT_CENTER,
                 dirs_preview,
-                FontId::monospace(10.0),
+                FontId::monospace(9.8),
                 TEXT_SOFT,
             );
-            let exts: String = e.extensions.join(" ").chars().take(40).collect();
             painter.text(
-                Pos2::new(callout.left() + 20.0, callout.top() + 118.0),
+                Pos2::new(callout.left() + 18.0, callout.top() + 140.0),
                 Align2::LEFT_CENTER,
-                format!("EXT: {}", exts),
-                FontId::monospace(9.8),
+                format!("EXT: {}", truncate_chars(&e.extensions.join(" "), 38)),
+                FontId::monospace(9.5),
                 TEXT_MUTED,
             );
         }
 
-        // 2. LEFT-SIDE CHAMFERED "EMULADORES" FOLDER PANEL (exact match to "MUSIC / 1 ITEM" in 01:10 & 01:20!)
+        // 2. LEFT-SIDE SMOKED-GLASS "EMULADORES" PANEL (clean margin below top BIOS rail!)
         let panel_w = (viewport.width() * 0.45).clamp(400.0, 560.0);
         let panel_rect = Rect::from_min_max(
-            Pos2::new(viewport.left() + 52.0, viewport.top() + 48.0),
-            Pos2::new(viewport.left() + 52.0 + panel_w, viewport.bottom() - 134.0),
+            Pos2::new(viewport.left() + 44.0, viewport.top() + 70.0),
+            Pos2::new(viewport.left() + 44.0 + panel_w, viewport.bottom() - 134.0),
         );
         let meta = format!("{} PERFILES", emus.len());
         draw_xbox_panel(&painter, panel_rect, Some("EMULADORES"), Some(&meta));
@@ -3338,6 +3288,7 @@ impl eframe::App for GdisksApp {
                 zoom: self.cam_zoom,
                 parallax: self.cam_parallax,
                 audio_active: !should_mute && self.settings.ambient_enabled,
+                total_discs: self.games.len(),
             },
         );
 
